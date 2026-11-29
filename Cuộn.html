@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cuộn</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#160F20;--bg2:#1F1630;--ink:#F7F1FF;--mute:#A99BC2;--hot:#FFB02E;--like:#FF4D6D;color-scheme:dark;box-sizing:border-box}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#0E0916;color:var(--ink);font-family:"Be Vietnam Pro",system-ui,sans-serif}
+.app{position:relative;max-width:440px;height:100%;margin:0 auto;background:var(--bg);overflow:hidden}
+.feed{height:100%;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:none}
+.feed::-webkit-scrollbar{display:none}
+.clip{position:relative;height:100%;scroll-snap-align:start;scroll-snap-stop:always;background:#000}
+.clip video{width:100%;height:100%;object-fit:contain;display:block}
+.top{position:absolute;z-index:5;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 12px;background:linear-gradient(#0009,#0000)}
+.logo{font-weight:800;font-size:22px;letter-spacing:-.02em;color:var(--hot)}
+.btn{border:0;cursor:pointer;font:600 14px "Be Vietnam Pro",system-ui,sans-serif;color:#2A1800;background:var(--hot);padding:9px 16px;border-radius:999px}
+.splash{position:absolute;inset:0;z-index:20;background:#0E0916;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;cursor:pointer;animation:sp-out .5s ease 2.3s forwards}
+@keyframes sp-out{to{opacity:0;visibility:hidden}}
+.mark{width:104px;height:104px;animation:sp-pop .6s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes sp-pop{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+.mark .a{animation:sp-a .3s steps(2) .6s 4}
+.mark .b{animation:sp-b .3s steps(2) .6s 4}
+@keyframes sp-a{0%,100%{transform:translate(-4px,0)}50%{transform:translate(4px,0)}}
+@keyframes sp-b{0%,100%{transform:translate(4px,0)}50%{transform:translate(-4px,0)}}
+.credit{font-weight:600;font-size:15px;color:var(--mute);letter-spacing:.02em;opacity:0;animation:sp-fade .6s ease 1.1s forwards}
+@keyframes sp-fade{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.splash{animation-delay:.8s}.mark,.mark .a,.mark .b{animation:none}.credit{animation:none;opacity:1}}
+.acts{display:flex;gap:8px}.btn.alt{background:var(--bg2);color:var(--ink)}
+.btn:focus-visible,.rail button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.rail{position:absolute;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 90px);display:flex;flex-direction:column;gap:18px;align-items:center;z-index:4}
+.rail button{background:#0007;border:0;color:var(--ink);width:48px;height:48px;border-radius:50%;cursor:pointer;display:grid;place-items:center}
+.rail small{display:block;font-size:12px;text-align:center;margin-top:3px}
+.rail svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.liked svg{fill:var(--like);stroke:var(--like)}
+.cap{position:absolute;left:14px;right:80px;bottom:calc(env(safe-area-inset-bottom,0px) + 28px);z-index:4;font-weight:600;font-size:16px;line-height:1.35;text-shadow:0 1px 6px #000;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.clip .cap.edit{cursor:pointer}
+.pause{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;opacity:0;transition:opacity .15s}
+.pause.on{opacity:1}
+.pause span{background:#0008;padding:14px 22px;border-radius:999px;font-weight:600}
+.empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:30px;text-align:center}
+.empty h1{font-size:26px;font-weight:800;letter-spacing:-.02em}
+.empty p{color:var(--mute);max-width:28ch;line-height:1.5}
+.toast{position:absolute;z-index:9;left:50%;top:70px;transform:translateX(-50%);background:var(--bg2);padding:8px 14px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><span class="logo">Cuộn</span><div class="acts"><button class="btn alt" id="exp" hidden>Xuất file</button><button class="btn" id="add">Thêm video</button></div></div>
+  <div class="feed" id="feed"></div>
+  <div class="toast" id="toast" role="status"></div>
+  <div class="splash" id="splash"><svg class="mark" viewBox="0 0 104 104" role="img" aria-label="Logo Cộn"><rect width="104" height="104" rx="24" fill="#2A1B3F"/><polygon class="a" points="40,30 40,74 78,52" fill="#FFB02E"/><polygon class="b" points="40,30 40,74 78,52" fill="#FF4D6D"/><polygon points="40,30 40,74 78,52" fill="#F7F1FF"/></svg><div class="credit">Credit: KGB</div></div>
+  <input type="file" id="file" accept="video/*" multiple hidden>
+</div>
+<script>
+var feed=document.getElementById('feed'),file=document.getElementById('file'),toastEl=document.getElementById('toast');
+var db=null,mem=[],muted=true,urls=[];
+var IC={heart:'<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.6-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.4-7 10-7 10z"/></svg>',
+sound:'<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9a4 4 0 0 1 0 6"/></svg>',
+mute:'<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9l4 6M21 9l-4 6"/></svg>',
+trash:'<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>'};
+function toast(t){toastEl.textContent=t;toastEl.classList.add('on');setTimeout(function(){toastEl.classList.remove('on')},2200)}
+function openDB(){return new Promise(function(res){
+  try{var r=indexedDB.open('cuon-videos',1);
+  r.onupgradeneeded=function(){r.result.createObjectStore('v',{keyPath:'id',autoIncrement:true})};
+  r.onsuccess=function(){db=r.result;res()};r.onerror=function(){res()}}catch(e){res()}})}
+function all(){return new Promise(function(res){
+  if(!db)return res(mem.slice());
+  try{var q=db.transaction('v').objectStore('v').getAll();q.onsuccess=function(){res(q.result)};q.onerror=function(){res([])}}catch(e){res([])}})}
+function put(rec){return new Promise(function(res){
+  if(!db){rec.id=rec.id||Date.now()+Math.random();var i=mem.findIndex(function(m){return m.id===rec.id});if(i<0)mem.push(rec);else mem[i]=rec;return res(rec)}
+  try{var q=db.transaction('v','readwrite').objectStore('v').put(rec);q.onsuccess=function(){rec.id=q.result;res(rec)};q.onerror=function(){res(rec)}}catch(e){res(rec)}})}
+function del(id){return new Promise(function(res){
+  if(!db){mem=mem.filter(function(m){return m.id!==id});return res()}
+  try{var q=db.transaction('v','readwrite').objectStore('v').delete(id);q.onsuccess=res;q.onerror=res}catch(e){res()}})}
+var io=new IntersectionObserver(function(es){es.forEach(function(e){
+  var v=e.target.querySelector('video');
+  if(e.isIntersecting){v.muted=muted;v.play().catch(function(){})}else{v.pause();v.currentTime=0}
+})},{root:feed,threshold:.65});
+function build(list){
+  io.disconnect();urls.forEach(URL.revokeObjectURL);urls=[];feed.innerHTML='';
+  if(!list.length){feed.innerHTML='<div class="empty"><h1>Chưa có video nào</h1><p>Chọn video trong máy để bắt đầu xem theo kiểu cuộn dọc.</p><button class="btn" id="add2">Thêm video</button></div>';
+    document.getElementById('add2').onclick=function(){setMute(false);file.click()};return}
+  list.forEach(function(r){
+    var u=URL.createObjectURL(r.blob);urls.push(u);
+    var s=document.createElement('section');s.className='clip';
+    s.innerHTML='<video loop playsinline preload="metadata"></video><div class="pause"><span>Đã tạm dừng</span></div>'+
+    '<div class="rail"><div><button class="lk" aria-label="Thích">'+IC.heart+'</button><small class="n"></small></div>'+
+    '<div><button class="mt" aria-label="Bật hoặc tắt tiếng"></button></div>'+
+    '<div><button class="dl" aria-label="Xóa video">'+IC.trash+'</button></div></div><div class="cap"></div>';
+    var v=s.querySelector('video');v.src=u;
+    var cp=s.querySelector('.cap');cp.textContent=r.name;cp.classList.add('edit');cp.title='Chạm để đổi tên';
+    cp.onclick=function(){var t=prompt('Đặt tên cho video',r.name);if(t!==null&&t.trim()){r.name=t.trim();cp.textContent=r.name;put(r)}};
+    var lk=s.querySelector('.lk'),n=s.querySelector('.n'),mt=s.querySelector('.mt'),p=s.querySelector('.pause');
+    function paintLike(){lk.classList.toggle('liked',!!r.liked);n.textContent=r.likes||0}
+    function paintMute(){mt.innerHTML=muted?IC.mute:IC.sound}
+    paintLike();paintMute();
+    lk.onclick=function(){r.liked=!r.liked;r.likes=Math.max(0,(r.likes||0)+(r.liked?1:-1));paintLike();put(r)};
+    mt.onclick=function(){muted=!muted;document.querySelectorAll('.clip video').forEach(function(x){x.muted=muted});document.querySelectorAll('.mt').forEach(function(b){b.innerHTML=muted?IC.mute:IC.sound})};
+    s.querySelector('.dl').onclick=function(){if(confirm('Xóa video này?'))del(r.id).then(refresh)};
+    v.onclick=function(){if(muted){setMute(false);if(!v.paused)return}if(v.paused){v.play();p.classList.remove('on')}else{v.pause();p.classList.add('on')}};
+    feed.appendChild(s);io.observe(s);
+  })}
+function refresh(){return all().then(function(l){l.sort(function(a,b){return b.created-a.created});build(l)})}
+document.getElementById('add').onclick=function(){setMute(false);file.click()};
+file.onchange=function(){
+  var fs=[].slice.call(file.files).filter(function(f){return f.type.indexOf('video/')===0});
+  if(!fs.length){toast('Hãy chọn tệp video');return}
+  Promise.all(fs.map(function(f,i){return put({name:f.name.replace(/\.[^.]+$/,''),blob:f,likes:0,liked:false,created:Date.now()+i})}))
+  .then(refresh).then(function(){toast('Đã thêm '+fs.length+' video');feed.scrollTo({top:0})});
+  file.value='';
+};
+function toURI(b){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(r.result)};r.onerror=rej;r.readAsDataURL(b)})}
+function viewer(V,IC){
+  var feed=document.getElementById('feed'),muted=true;
+  var io=new IntersectionObserver(function(es){es.forEach(function(e){var v=e.target.querySelector('video');if(e.isIntersecting){v.muted=muted;v.play().catch(function(){})}else{v.pause();v.currentTime=0}})},{root:feed,threshold:.65});
+  V.forEach(function(r){
+    var s=document.createElement('section');s.className='clip';
+    s.innerHTML='<video loop playsinline></video><div class="pause"><span>Đã tạm dừng</span></div><div class="rail"><div><button class="lk" aria-label="Thích">'+IC.heart+'</button><small class="n"></small></div><div><button class="mt" aria-label="Bật hoặc tắt tiếng"></button></div></div><div class="cap"></div>';
+    var v=s.querySelector('video'),lk=s.querySelector('.lk'),n=s.querySelector('.n'),mt=s.querySelector('.mt'),p=s.querySelector('.pause'),liked=false,c=r.likes||0;
+    v.src=r.src;s.querySelector('.cap').textContent=r.name;n.textContent=c;mt.innerHTML=IC.mute;
+    lk.onclick=function(){liked=!liked;c+=liked?1:-1;lk.classList.toggle('liked',liked);n.textContent=c};
+    mt.onclick=function(){muted=!muted;document.querySelectorAll('video').forEach(function(x){x.muted=muted});document.querySelectorAll('.mt').forEach(function(b){b.innerHTML=muted?IC.mute:IC.sound})};
+    v.onclick=function(){if(v.paused){v.play();p.classList.remove('on')}else{v.pause();p.classList.add('on')}};
+    feed.appendChild(s);io.observe(s);
+  })}
+var dl=null,expBtn=document.getElementById('exp');
+if(window.claude&&claude.use){claude.use('downloads').then(function(d){if(d){dl=d;expBtn.hidden=false}}).catch(function(){})}
+expBtn.onclick=function(){
+  toast('Đang đóng gói video...');
+  all().then(function(l){
+    if(!l.length){toast('Hãy thêm video trước');return}
+    l.sort(function(a,b){return b.created-a.created});
+    return Promise.all(l.map(function(r){return toURI(r.blob).then(function(u){return{name:r.name,src:u,likes:r.likes||0}})})).then(function(V){
+      var css=document.querySelector('style').textContent;
+      var html='<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Cuộn</title><style>'+css+'</style></head><body><div class="app"><div class="top"><span class="logo">Cuộn</span></div><div class="feed" id="feed"></div></div><script>var V='+JSON.stringify(V).replace(/</g,'\\u003c')+',IC='+JSON.stringify(IC).replace(/</g,'\\u003c')+';('+viewer.toString()+')(V,IC);<\/script></body></html>';
+      return dl.save({filename:'cuon-video.html',data:new Blob([html],{type:'text/html'})});
+    });
+  }).then(function(r){if(r)toast('Đã xuất file')}).catch(function(e){toast(e&&e.code==='declined'?'Đã hủy':'Không lưu được file')});
+};
+var sp=document.getElementById('splash');function endSp(){if(sp){sp.remove();sp=null}}function setMute(m){muted=m;document.querySelectorAll('.clip video').forEach(function(x){x.muted=muted});document.querySelectorAll('.mt').forEach(function(b){b.innerHTML=muted?IC.mute:IC.sound})}
+sp.onclick=function(){setMute(false);endSp()};setTimeout(endSp,3000);
+openDB().then(refresh).then(function(){if(!db)toast('Video sẽ mất khi tải lại trang')});
+</script>
+</body>
+</html>
